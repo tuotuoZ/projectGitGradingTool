@@ -1,0 +1,182 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../server/node_modules/.prisma/client"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Repository {
+  id            String   @id @default(cuid())
+  owner         String
+  name          String
+  defaultBranch String?
+  mainBranch    String   @default("main")
+  devBranch     String   @default("dev")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  sprints       Sprint[]
+  teamMembers   TeamMember[]
+  commits       Commit[]
+  pullRequests  PullRequest[]
+  branches      Branch[]
+  ingestionRuns IngestionRun[]
+
+  @@unique([owner, name])
+}
+
+model Sprint {
+  id           String   @id @default(cuid())
+  repositoryId String
+  name         String
+  startAt      DateTime
+  endAt        DateTime
+
+  repository Repository @relation(fields: [repositoryId], references: [id])
+
+  @@index([repositoryId])
+}
+
+model TeamMember {
+  id           String  @id @default(cuid())
+  repositoryId String
+  githubLogin  String
+  displayName  String
+  aliasesJson  String?
+
+  repository Repository @relation(fields: [repositoryId], references: [id])
+
+  @@unique([repositoryId, githubLogin])
+}
+
+model Branch {
+  id           String    @id @default(cuid())
+  repositoryId String
+  name         String
+  headSha      String?
+  branchType   String
+  namingValid  Boolean
+  firstSeenAt  DateTime?
+  lastSeenAt   DateTime?
+
+  repository Repository @relation(fields: [repositoryId], references: [id])
+
+  @@unique([repositoryId, name])
+}
+
+model Commit {
+  id                      String   @id @default(cuid())
+  repositoryId            String
+  sha                     String
+  message                 String
+  authorLogin             String?
+  authorName              String?
+  authorEmail             String?
+  committedAt             DateTime
+  discoveredBranchesJson  String
+  semanticValid           Boolean
+  vagueMessage            Boolean
+  associatedPrNumbersJson String?
+  isPossibleDirectPush    Boolean  @default(false)
+
+  repository Repository @relation(fields: [repositoryId], references: [id])
+
+  @@unique([repositoryId, sha])
+  @@index([repositoryId, committedAt])
+  @@index([repositoryId, authorLogin])
+}
+
+model PullRequest {
+  id                        String    @id @default(cuid())
+  repositoryId              String
+  number                    Int
+  title                     String
+  authorLogin               String?
+  state                     String
+  sourceBranch              String
+  targetBranch              String
+  createdAt                 DateTime
+  updatedAt                 DateTime?
+  closedAt                  DateTime?
+  mergedAt                  DateTime?
+  mergedByLogin             String?
+  additions                 Int?
+  deletions                 Int?
+  changedFiles              Int?
+  hasExternalApproval       Boolean   @default(false)
+  selfMergedWithoutApproval Boolean   @default(false)
+  targetValid               Boolean   @default(true)
+  sourceBranchValid         Boolean   @default(true)
+
+  repository Repository          @relation(fields: [repositoryId], references: [id])
+  reviews    PullRequestReview[]
+  files      PullRequestFile[]
+
+  @@unique([repositoryId, number])
+  @@index([repositoryId, createdAt])
+}
+
+model PullRequestReview {
+  id            String    @id @default(cuid())
+  pullRequestId String
+  reviewerLogin String?
+  state         String
+  submittedAt   DateTime?
+  bodySnippet   String?
+
+  pullRequest PullRequest @relation(fields: [pullRequestId], references: [id])
+
+  @@index([pullRequestId])
+}
+
+model PullRequestFile {
+  id            String @id @default(cuid())
+  pullRequestId String
+  path          String
+  status        String
+  additions     Int
+  deletions     Int
+  changes       Int
+  inferredLayer String
+
+  pullRequest PullRequest @relation(fields: [pullRequestId], references: [id])
+
+  @@index([pullRequestId])
+}
+
+model HygieneFinding {
+  id           String   @id @default(cuid())
+  repositoryId String
+  sprintId     String?
+  severity     String
+  category     String
+  title        String
+  detail       String
+  evidenceJson String
+  createdAt    DateTime @default(now())
+}
+
+model AuthorMerge {
+  id             String @id @default(cuid())
+  repositoryId   String
+  aliasKey       String  // matches authorLogin, authorName, or authorEmail
+  canonicalLogin String  // primary identity to attribute commits to
+
+  @@unique([repositoryId, aliasKey])
+  @@index([repositoryId])
+}
+
+model IngestionRun {
+  id             String    @id @default(cuid())
+  repositoryId   String
+  status         String
+  startedAt      DateTime  @default(now())
+  finishedAt     DateTime?
+  message        String?
+  rateLimitJson  String?
+
+  repository Repository @relation(fields: [repositoryId], references: [id])
+}
